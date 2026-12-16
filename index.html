@@ -1,0 +1,75 @@
+<!DOCTYPE html>
+<html lang="pt-BR">
+<head>
+  <meta charset="utf-8">
+  <meta name="viewport" content="width=device-width, initial-scale=1">
+  <title>Central de Demandas · 1ª DIREC</title>
+  <link rel="manifest" href="manifest.webmanifest">
+  <meta name="theme-color" content="#1f4e8c">
+  <link rel="icon" href="icon-192.png">
+  <style>
+    :root { --azul:#1f4e8c; --azul2:#e8eef8; --fundo:#f4f6fa; --borda:#dde3ec; --texto:#1d2533; --cinza:#6b7587;
+            --laranja:#e07b16; --verde:#2e8b57; --vermelho:#c0392b; }
+    * { box-sizing:border-box; }
+    body { margin:0; font-family:system-ui,-apple-system,"Segoe UI",Roboto,sans-serif; background:var(--fundo); color:var(--texto); font-size:15px; }
+    header { background:var(--azul); color:#fff; padding:10px 16px; display:flex; align-items:center; gap:12px; flex-wrap:wrap; position:sticky; top:0; z-index:5; }
+    header h1 { font-size:17px; margin:0; flex:1; }
+    header .quem { font-size:13px; opacity:.9; }
+    header button { background:rgba(255,255,255,.15); color:#fff; border:0; border-radius:6px; padding:6px 10px; cursor:pointer; font-size:13px; }
+    nav { display:flex; gap:4px; padding:8px 12px 0; background:#fff; border-bottom:1px solid var(--borda); overflow-x:auto; position:sticky; top:48px; z-index:4; }
+    nav button { border:0; background:none; padding:10px 14px; font-size:14px; color:var(--cinza); border-bottom:3px solid transparent; cursor:pointer; white-space:nowrap; }
+    nav button.ativa { color:var(--azul); border-bottom-color:var(--azul); font-weight:600; }
+    nav .cont { background:var(--laranja); color:#fff; border-radius:10px; padding:1px 7px; font-size:12px; margin-left:4px; }
+    main { max-width:1100px; margin:0 auto; padding:16px; }
+    .card { background:#fff; border:1px solid var(--borda); border-radius:10px; padding:12px 14px; margin-bottom:10px; }
+    .card.clicavel { cursor:pointer; } .card.clicavel:hover { border-color:var(--azul); }
+    .linha { display:flex; align-items:center; gap:8px; flex-wrap:wrap; }
+    .titulo { font-weight:600; flex:1; }
+    .sub { color:var(--cinza); font-size:13px; margin-top:4px; }
+    .badge { font-size:12px; padding:3px 9px; border-radius:12px; font-weight:600; white-space:nowrap; }
+    .st-nova { background:#fde8d4; color:#a5520a; } .st-em_analise { background:#dde8f8; color:var(--azul); }
+    .st-em_resolucao { background:#e4defa; color:#5b3fb0; } .st-aguardando_retorno { background:#f3efd1; color:#7a6a0c; }
+    .st-resolvida { background:#d9f0e3; color:var(--verde); }
+    .atraso { color:var(--vermelho); font-weight:600; font-size:12px; }
+    button.prim { background:var(--azul); color:#fff; border:0; border-radius:7px; padding:9px 16px; font-size:14px; cursor:pointer; font-weight:600; }
+    button.sec { background:#fff; color:var(--azul); border:1px solid var(--azul); border-radius:7px; padding:8px 14px; font-size:14px; cursor:pointer; }
+    button:disabled { opacity:.5; cursor:default; }
+    label { display:block; font-size:13px; font-weight:600; margin:12px 0 4px; }
+    input, select, textarea { width:100%; padding:9px 10px; border:1px solid var(--borda); border-radius:7px; font:inherit; background:#fff; }
+    textarea { min-height:90px; resize:vertical; }
+    .filtros { display:grid; grid-template-columns:repeat(auto-fit,minmax(170px,1fr)); gap:8px; margin-bottom:12px; }
+    .sugestoes { border:1px solid var(--borda); border-radius:7px; background:#fff; margin-top:4px; max-height:260px; overflow:auto; }
+    .sugestoes button { display:block; width:100%; text-align:left; border:0; border-bottom:1px solid var(--borda); background:#fff; padding:8px 10px; cursor:pointer; font-size:13px; }
+    .sugestoes button:hover { background:var(--azul2); }
+    .chip { display:inline-flex; align-items:center; gap:6px; background:var(--azul2); color:var(--azul); border-radius:14px; padding:4px 10px; font-size:13px; margin:6px 6px 0 0; }
+    .chip button { border:0; background:none; cursor:pointer; color:var(--azul); font-size:15px; padding:0; }
+    table { width:100%; border-collapse:collapse; font-size:13px; }
+    th, td { text-align:left; padding:7px 8px; border-bottom:1px solid var(--borda); vertical-align:top; }
+    th { color:var(--cinza); font-weight:600; } tr.clicavel { cursor:pointer; } tr.clicavel:hover { background:var(--azul2); }
+    .grupo h3 { margin:18px 0 8px; font-size:16px; }
+    .numeros { display:flex; gap:16px; flex-wrap:wrap; font-size:13px; color:var(--cinza); margin-bottom:6px; }
+    .numeros b { color:var(--texto); font-size:16px; }
+    #modal { position:fixed; inset:0; background:rgba(15,25,45,.45); display:none; align-items:flex-start; justify-content:center; padding:20px 10px; overflow:auto; z-index:20; }
+    #modal .caixa { background:#fff; border-radius:12px; width:100%; max-width:720px; padding:18px; }
+    .hist { border-left:3px solid var(--azul2); padding-left:12px; margin-top:8px; }
+    .hist div { margin-bottom:10px; } .hist small { color:var(--cinza); }
+    .anexo { margin:8px 0; } .anexo img { max-width:100%; border-radius:8px; border:1px solid var(--borda); }
+    .anexo audio { width:100%; }
+    .aviso { background:#fff6e5; border:1px solid #f1d49a; border-radius:8px; padding:10px 12px; margin-bottom:12px; font-size:14px; }
+    .ok { background:#e6f5ec; border-color:#a9dbbf; }
+    .login { max-width:360px; margin:60px auto; }
+    .vazio { text-align:center; color:var(--cinza); padding:30px; }
+    .acoes { display:flex; gap:8px; flex-wrap:wrap; margin-top:10px; }
+    .pessoas button { display:block; width:100%; margin:8px 0; }
+  </style>
+</head>
+<body>
+  <div id="app"><p class="vazio">Carregando…</p></div>
+  <div id="modal"><div class="caixa" id="modal-conteudo"></div></div>
+
+  <script src="https://cdn.jsdelivr.net/npm/@supabase/supabase-js@2"></script>
+  <script src="config.js"></script>
+  <script src="idb.js"></script>
+  <script src="app.js"></script>
+</body>
+</html>
