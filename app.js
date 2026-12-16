@@ -369,7 +369,18 @@ function abaNovo(m) {
     el("label", {}, "Tipo de demanda *"), tipo,
     el("label", {}, "Estudante"), busca, sugest, chipEst,
     el("label", {}, "Escola"), escola, dl,
-    el("label", {}, "Descrição"), desc,
+    el("label", {}, "Descrição"),
+    navigator.clipboard && navigator.clipboard.readText && el("button", {
+      type: "button", class: "sec", style: "margin-bottom:6px",
+      onclick: async () => {
+        try {
+          const txt = (await navigator.clipboard.readText()).trim();
+          if (!txt) return alert("Não há texto copiado. No WhatsApp, segure a mensagem e toque em Copiar.");
+          desc.value = desc.value.trim() ? desc.value.trim() + "\n\n" + txt : txt;
+        } catch (e) { alert("O celular não deixou colar automaticamente. Segure dentro da caixa de descrição e toque em Colar."); }
+      },
+    }, "📋 Colar mensagem copiada do WhatsApp"),
+    desc,
     el("label", {}, "Áudios, imagens ou arquivos"), inputArq, listaArq,
     msg, el("div", { class: "acoes" }, enviar));
   m.replaceChildren(form);
