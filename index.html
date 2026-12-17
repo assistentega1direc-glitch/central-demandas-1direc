@@ -55,6 +55,7 @@
     .hist div { margin-bottom:10px; } .hist small { color:var(--cinza); }
     .anexo { margin:8px 0; } .anexo img { max-width:100%; border-radius:8px; border:1px solid var(--borda); }
     .anexo audio { width:100%; }
+    .transcricao { background:var(--azul2); border-radius:7px; padding:8px 10px; margin-top:6px; font-size:14px; white-space:pre-wrap; }
     .aviso { background:#fff6e5; border:1px solid #f1d49a; border-radius:8px; padding:10px 12px; margin-bottom:12px; font-size:14px; }
     .ok { background:#e6f5ec; border-color:#a9dbbf; }
     .login { max-width:360px; margin:60px auto; }
@@ -68,8 +69,9 @@
   <div id="modal"><div class="caixa" id="modal-conteudo"></div></div>
 
   <script src="https://cdn.jsdelivr.net/npm/@supabase/supabase-js@2"></script>
-  <script src="config.js"></script>
+  <script src="config.js?v=4"></script>
   <script src="idb.js"></script>
-  <script src="app.js"></script>
+  <script src="transcrever.js?v=4"></script>
+  <script src="app.js?v=4"></script>
 </body>
 </html>

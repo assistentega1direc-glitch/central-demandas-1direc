@@ -26,7 +26,7 @@ function el(tag, attrs, ...filhos) {
     else if (k === "value") n.value = v;
     else n.setAttribute(k, v === true ? "" : v);
   }
-  for (const f of filhos.flat()) {
+  for (const f of filhos.flat(Infinity)) {
     if (f === null || f === undefined || f === false) continue;
     n.append(f instanceof Node ? f : document.createTextNode(String(f)));
   }
@@ -370,10 +370,11 @@ function abaNovo(m) {
     el("label", {}, "Estudante"), busca, sugest, chipEst,
     el("label", {}, "Escola"), escola, dl,
     el("label", {}, "Descrição"),
-    navigator.clipboard && navigator.clipboard.readText && el("button", {
+    el("button", {
       type: "button", class: "sec", style: "margin-bottom:6px",
       onclick: async () => {
         try {
+          if (!navigator.clipboard || !navigator.clipboard.readText) throw new Error("sem acesso");
           const txt = (await navigator.clipboard.readText()).trim();
           if (!txt) return alert("Não há texto copiado. No WhatsApp, segure a mensagem e toque em Copiar.");
           desc.value = desc.value.trim() ? desc.value.trim() + "\n\n" + txt : txt;
@@ -434,7 +435,8 @@ async function abrirCaso(id) {
       x.tipo === "audio" ? el("audio", { controls: true, src: url, preload: "none" })
         : x.tipo === "imagem" ? el("a", { href: url, target: "_blank" }, el("img", { src: url, alt: nomeArq }))
           : el("a", { href: url, target: "_blank" }, "📎 " + nomeArq),
-      x.transcricao && el("div", { class: "sub" }, "Texto: " + x.transcricao));
+      x.transcricao && el("div", { class: "transcricao" }, el("b", {}, x.tipo === "audio" ? "Transcrição: " : "Texto da imagem: "), x.transcricao),
+      !x.transcricao && podeAtender() && ["audio", "imagem"].includes(x.tipo) && botaoTranscrever(x, url));
   }));
 
   const texto = el("textarea", { placeholder: souResp ? "Resposta ou anotação (fica no histórico)" : "Complemento ou comentário" });
@@ -509,6 +511,30 @@ async function abrirCaso(id) {
       el("b", {}, rotuloAcao(x.acao)), x.texto ? el("div", { style: "white-space:pre-wrap" }, x.texto) : null))),
     el("h3", {}, "Ações"), acoes));
   $("#modal").style.display = "flex";
+}
+
+function botaoTranscrever(anexo, url) {
+  const ehAudio = anexo.tipo === "audio";
+  const status = el("div", { class: "sub" });
+  const btn = el("button", {
+    class: "sec", type: "button", style: "margin-top:6px",
+    onclick: async () => {
+      btn.disabled = true;
+      try {
+        const texto = ehAudio
+          ? await window.transcreverAudio(url, (m) => { status.textContent = m; })
+          : await window.lerImagem(url, (m) => { status.textContent = m; });
+        if (!texto) { status.textContent = ehAudio ? "Não foi possível entender o áudio." : "Nenhum texto encontrado na imagem."; btn.disabled = false; return; }
+        const { error } = await sb.from("anexos").update({ transcricao: texto }).eq("id", anexo.id);
+        if (error) throw error;
+        abrirCaso(anexo.caso_id);
+      } catch (e) {
+        status.textContent = "Não deu certo: " + (e?.message || e) + ". Tente de novo ou use um computador.";
+        btn.disabled = false;
+      }
+    },
+  }, ehAudio ? "🎙️ Transcrever áudio" : "🔎 Ler texto da imagem");
+  return el("div", {}, btn, status);
 }
 
 function rotuloAcao(a) {
