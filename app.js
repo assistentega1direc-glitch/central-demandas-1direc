@@ -321,9 +321,27 @@ function abaNovo(m) {
 
   function desenharEscolhido() {
     chipEst.replaceChildren(escolhido ? el("span", { class: "chip" },
-      `${escolhido.nome} · ${escolhido.matricula}`,
-      el("button", { type: "button", onclick: () => { escolhido = null; desenharEscolhido(); } }, "×")) : "");
+      [escolhido.nome, escolhido.matricula].filter(Boolean).join(" · "),
+      el("button", { type: "button", onclick: () => { escolhido = null; desenharEscolhido(); detectar(); } }, "×")) : "");
   }
+  // Lê a descrição e tenta achar o estudante sozinho
+  const dica = el("div");
+  let td = null;
+  function detectar() {
+    clearTimeout(td);
+    td = setTimeout(async () => {
+      if (escolhido || desc.value.trim().length < 8) return dica.replaceChildren();
+      const res = await identificarEstudantes(desc.value);
+      if (escolhido) return;
+      const usar = (e) => { escolhido = e; if (e.escola) escola.value = e.escola; dica.replaceChildren(); desenharEscolhido(); };
+      if (res.encontrados.length === 1 && res.encontrados[0].por === "pela matrícula") {
+        usar(res.encontrados[0]);
+        dica.replaceChildren(el("p", { class: "sub" }, "✨ Estudante e escola preenchidos pela matrícula da mensagem. Confira."));
+      } else dica.replaceChildren(caixaSugestao(res, usar) || "");
+    }, 700);
+  }
+  desc.addEventListener("input", detectar);
+  if (desc.value) detectar();
   let t = null;
   busca.addEventListener("input", () => {
     clearTimeout(t);
@@ -367,7 +385,7 @@ function abaNovo(m) {
     sh && el("div", { class: "aviso ok" }, "Conteúdo recebido do WhatsApp. Confira e complete os campos."),
     nome && [el("label", {}, "Seu nome e função *"), nome],
     el("label", {}, "Tipo de demanda *"), tipo,
-    el("label", {}, "Estudante"), busca, sugest, chipEst,
+    el("label", {}, "Estudante"), busca, sugest, chipEst, dica,
     el("label", {}, "Escola"), escola, dl,
     el("label", {}, "Descrição"),
     el("button", {
@@ -378,6 +396,7 @@ function abaNovo(m) {
           const txt = (await navigator.clipboard.readText()).trim();
           if (!txt) return alert("Não há texto copiado. No WhatsApp, segure a mensagem e toque em Copiar.");
           desc.value = desc.value.trim() ? desc.value.trim() + "\n\n" + txt : txt;
+          desc.dispatchEvent(new Event("input"));
         } catch (e) { alert("O celular não deixou colar automaticamente. Segure dentro da caixa de descrição e toque em Colar."); }
       },
     }, "📋 Colar mensagem copiada do WhatsApp"),
@@ -403,6 +422,96 @@ async function enviarAnexos(casoId, arquivos) {
     const r = await sb.from("anexos").insert({ caso_id: casoId, tipo, caminho });
     if (r.error) throw r.error;
   }
+}
+
+// ---------- identificar estudante na mensagem ----------
+const semAcento = (s) => (s || "").normalize("NFD").replace(/[\u0300-\u036f]/g, "").toUpperCase();
+const CONECTIVOS = new Set(["DA", "DE", "DO", "DAS", "DOS", "E"]);
+const NAO_NOME = new Set(["PROFESSOR", "PROFESSORA", "TUTOR", "TUTORA", "ASSISTENTE", "ARTICULADOR", "ARTICULADORA",
+  "ESCOLA", "ESTADUAL", "MATRICULA", "AUDIO", "OBS", "CPF", "CODIGO", "PLURALL", "SIGEDUC", "AVALIAPOTIGUAR"]);
+
+function candidatosDeNome(texto) {
+  const equipe = new Set([...S.perfis.map((p) => semAcento(p.nome)), ...S.atendentes.map((a) => semAcento(a.nome))]);
+  const nomes = [];
+  for (let linha of (texto || "").split("\n")) {
+    linha = linha.replace(/^\s*\[[^\]]*\]\s*[^:]{0,60}:\s*/, ""); // tira "[17/12, 08:22] Fulano:"
+    const tokens = linha.split(/[^A-Za-zÀ-ÿ]+/).filter(Boolean);
+    let seq = [];
+    const fechar = () => {
+      while (seq.length && CONECTIVOS.has(semAcento(seq[seq.length - 1]))) seq.pop();
+      const fortes = seq.filter((t) => !CONECTIVOS.has(semAcento(t)));
+      if (fortes.length >= 3) nomes.push(seq.join(" "));
+      seq = [];
+    };
+    for (const t of tokens) {
+      const T = semAcento(t);
+      const maiuscula = /^[A-ZÀ-Ý]/.test(t) && t.length >= 2;
+      if (CONECTIVOS.has(T) && seq.length) seq.push(t);
+      else if (maiuscula && !NAO_NOME.has(T) && !equipe.has(T)) seq.push(t);
+      else fechar();
+    }
+    fechar();
+  }
+  return [...new Set(nomes)].sort((a, b) => b.length - a.length).slice(0, 3);
+}
+
+// Procura na base: 1º pela matrícula (12 dígitos), depois pelo nome
+async function identificarEstudantes(texto) {
+  const res = { encontrados: [], foraDaBase: null };
+  const matriculas = [...new Set((texto || "").match(/\b\d{12}\b/g) || [])];
+  if (matriculas.length) {
+    const { data } = await sb.from("estudantes").select("*").in("matricula", matriculas);
+    res.encontrados = (data || []).map((e) => ({ ...e, por: "pela matrícula" }));
+  }
+  const nomes = candidatosDeNome(texto);
+  if (!res.encontrados.length) {
+    for (const n of nomes) {
+      const { data } = await sb.rpc("buscar_estudantes", { q: n });
+      const partes = semAcento(n).split(" ").filter((t) => !CONECTIVOS.has(t));
+      const bate = (data || []).filter((e) => {
+        const tokensEst = new Set(semAcento(e.nome).split(" "));
+        return partes.every((p) => tokensEst.has(p));
+      });
+      if (bate.length) { res.encontrados = bate.map((e) => ({ ...e, por: "pelo nome" })); break; }
+    }
+  }
+  if (!res.encontrados.length && (matriculas.length || nomes.length)) {
+    res.foraDaBase = { nome: (nomes[0] || "").toUpperCase(), matricula: matriculas[0] || "", escola: "" };
+  }
+  return res;
+}
+
+// Caixinha de sugestão: mostra quem foi achado e um botão para usar
+function caixaSugestao(res, aoEscolher) {
+  if (!res.encontrados.length && !res.foraDaBase) return null;
+  return el("div", { class: "aviso" },
+    res.encontrados.length
+      ? [el("b", {}, res.encontrados.length === 1 ? "✨ Estudante identificado na mensagem:" : "✨ Possíveis estudantes na mensagem:"),
+        res.encontrados.slice(0, 5).map((e) => el("div", { style: "margin-top:8px" },
+          `${e.nome} · ${e.matricula} · ${e.escola} `, el("small", {}, `(achado ${e.por})`), " ",
+          el("button", { type: "button", class: "prim", style: "padding:4px 12px;margin-top:4px", onclick: () => aoEscolher(e) }, "Usar este")))]
+      : [el("b", {}, "Não achei na base, mas a mensagem tem:"),
+        el("div", { style: "margin-top:6px" }, [res.foraDaBase.nome, res.foraDaBase.matricula].filter(Boolean).join(" · "), " ",
+          el("button", { type: "button", class: "sec", style: "padding:4px 12px", onclick: () => aoEscolher(res.foraDaBase) }, "Usar assim")),
+        el("small", {}, "A escola fica para escolher manualmente.")]);
+}
+
+// Busca manual reaproveitável
+function buscaEstudante(aoEscolher) {
+  const busca = el("input", { placeholder: "Nome ou matrícula (mín. 3 letras)", autocomplete: "off" });
+  const sug = el("div"); let t = null;
+  busca.addEventListener("input", () => {
+    clearTimeout(t); const q = busca.value.trim();
+    if (q.length < 3) return sug.replaceChildren();
+    t = setTimeout(async () => {
+      const { data, error } = await sb.rpc("buscar_estudantes", { q });
+      if (error) return erro(error);
+      sug.replaceChildren(el("div", { class: "sugestoes" }, (data || []).map((e) => el("button", {
+        type: "button", onclick: () => { sug.replaceChildren(); busca.value = ""; aoEscolher(e); },
+      }, el("b", {}, e.nome), ` · ${e.matricula}`, el("br"), el("small", {}, e.escola)))));
+    }, 300);
+  });
+  return el("div", {}, busca, sug);
 }
 
 // ---------- ações ----------
@@ -502,6 +611,32 @@ async function abrirCaso(id) {
     }),
   }, "Enviar arquivos")));
 
+  // Estudante: sugestão automática a partir da mensagem + busca manual
+  const secEst = el("div");
+  if (podeAtender() || caso.aberto_por === S.user.id) {
+    const salvarEst = async (e) => {
+      try {
+        const { error } = await sb.rpc("definir_estudante", {
+          p_caso: id, p_matricula: e.matricula || null, p_nome: e.nome || null,
+          p_escola: e.escola || null, p_atendente: S.atendente?.id ?? null,
+        });
+        if (error) throw error;
+        await carregarCasos(); abrirCaso(id);
+      } catch (err) { erro(err); }
+    };
+    const alterar = el("button", {
+      class: "sec", type: "button", style: "font-size:12px;padding:4px 10px;margin-top:8px",
+      onclick: () => alterar.replaceWith(buscaEstudante(salvarEst)),
+    }, caso.estudante_nome ? "✏️ Alterar estudante" : "🔍 Buscar estudante manualmente");
+    secEst.append(alterar);
+    if (!caso.estudante_matricula && !caso.estudante_nome) {
+      const textoTodo = [caso.descricao, ...(a.data || []).map((x) => x.transcricao)].filter(Boolean).join("\n");
+      if (textoTodo) identificarEstudantes(textoTodo).then((res) => {
+        const cx = caixaSugestao(res, salvarEst); if (cx) secEst.prepend(cx);
+      }).catch(() => {});
+    }
+  }
+
   $("#modal-conteudo").replaceChildren(el("div", {},
     el("div", { class: "linha" }, el("h2", { class: "titulo", style: "margin:0" }, `#${caso.id} · ${caso.tipo}`), badge(caso.status),
       el("button", { class: "sec", onclick: fecharModal }, "Fechar")),
@@ -512,6 +647,7 @@ async function abrirCaso(id) {
         ["Chegou", fmt(caso.criado_em)], ["Assumido", fmt(caso.assumido_em)],
         ["1ª resposta", fmt(caso.primeira_resposta_em)], ["Resolvido", fmt(caso.resolvido_em)]]
         .map(([k, v]) => el("tr", {}, el("th", { style: "width:120px" }, k), el("td", {}, v)))),
+    secEst,
     caso.descricao && [el("h3", {}, "Descrição"), el("p", { style: "white-space:pre-wrap" }, caso.descricao)],
     anexos.length ? [el("h3", {}, "Anexos"), anexos] : null,
     el("h3", {}, "Histórico"),
@@ -548,7 +684,7 @@ function botaoTranscrever(anexo, url) {
 
 function rotuloAcao(a) {
   if (a.startsWith("status: ")) return "Mudou o status para " + (STATUS[a.slice(8)] || a.slice(8));
-  return { abriu: "Abriu o caso", assumiu: "Assumiu o caso", respondeu: "Respondeu", transferiu: "Transferiu para", comentou: "Comentou" }[a] || a;
+  return { abriu: "Abriu o caso", assumiu: "Assumiu o caso", respondeu: "Respondeu", transferiu: "Transferiu para", comentou: "Comentou", estudante: "Definiu o estudante" }[a] || a;
 }
 
 iniciar().catch(erro);
