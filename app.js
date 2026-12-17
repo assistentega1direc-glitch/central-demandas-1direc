@@ -435,7 +435,16 @@ async function abrirCaso(id) {
       x.tipo === "audio" ? el("audio", { controls: true, src: url, preload: "none" })
         : x.tipo === "imagem" ? el("a", { href: url, target: "_blank" }, el("img", { src: url, alt: nomeArq }))
           : el("a", { href: url, target: "_blank" }, "📎 " + nomeArq),
-      x.transcricao && el("div", { class: "transcricao" }, el("b", {}, x.tipo === "audio" ? "Transcrição: " : "Texto da imagem: "), x.transcricao),
+      x.transcricao && el("div", { class: "transcricao" }, el("b", {}, x.tipo === "audio" ? "Transcrição: " : "Texto da imagem: "), x.transcricao,
+        podeAtender() && el("div", {}, el("button", {
+          type: "button", class: "sec", style: "margin-top:6px;font-size:12px;padding:4px 10px",
+          onclick: async () => {
+            if (!confirm("Apagar este texto para tentar de novo?")) return;
+            const { error } = await sb.from("anexos").update({ transcricao: null }).eq("id", x.id);
+            if (error) return erro(error);
+            abrirCaso(x.caso_id);
+          },
+        }, "🗑 Apagar texto e tentar de novo"))),
       !x.transcricao && podeAtender() && ["audio", "imagem"].includes(x.tipo) && botaoTranscrever(x, url));
   }));
 
@@ -524,7 +533,7 @@ function botaoTranscrever(anexo, url) {
         const texto = ehAudio
           ? await window.transcreverAudio(url, (m) => { status.textContent = m; })
           : await window.lerImagem(url, (m) => { status.textContent = m; });
-        if (!texto) { status.textContent = ehAudio ? "Não foi possível entender o áudio." : "Nenhum texto encontrado na imagem."; btn.disabled = false; return; }
+        if (!texto) { status.textContent = ehAudio ? "Não foi possível entender o áudio." : "Não consegui ler um texto confiável nesta imagem (letra de mão, foto tremida ou muito escura não funcionam bem)."; btn.disabled = false; return; }
         const { error } = await sb.from("anexos").update({ transcricao: texto }).eq("id", anexo.id);
         if (error) throw error;
         abrirCaso(anexo.caso_id);
